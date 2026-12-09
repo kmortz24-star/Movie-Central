@@ -55,7 +55,26 @@ def compact(m):
     for k,src,size in [('poster','poster_path','w500'),('background','backdrop_path','w1280')]:
         if m.get(src):r[k]='https://image.tmdb.org/t/p/'+size+m[src]
     return r
+# Genre-boundary policy: catalog-only, preserving original source ranks.
+CRIME_HORROR_KEEP=set("""tt0289765 tt0091474 tt0102926 tt0367959 tt1758810 tt14138650 tt26753003 tt8633478 tt10059518 tt0107034 tt0802948 tt9419834 tt0097162 tt1772264 tt0161081 tt0080661 tt0084732 tt3203528 tt22375054 tt0160184 tt9794630 tt0947798 tt1675192 tt1437358""".split())
+CRIME_COMEDY_KEEP=set("""tt8367814 tt0070735 tt3532216 tt3799694 tt5439796 tt1931533 tt1980209 tt1704573 tt0072288 tt1045772 tt0095031 tt0125022 tt2172985 tt1320239 tt0196216 tt1663207 tt0404978 tt0086960 tt20215968 tt0095159 tt0110955 tt2078599 tt0097481 tt19356262 tt19841734""".split())
+CRIME_COMEDY_EXCLUDE=set("""tt0381707 tt3228774 tt1723121 tt2294449 tt1232829 tt1469304 tt1386588 tt0080455 tt0095705 tt0102510 tt0110622 tt3402138 tt0098627 tt0430304 tt2561572 tt2024432 tt0118655 tt0212346 tt1499658 tt0490086 tt4481514 tt0116126 tt0071771""".split())
+def crime_eligible(m):
+    genres=m.get('genres',[])
+    imdb=m.get('imdb','')
+    if 'Horror' in genres and imdb not in CRIME_HORROR_KEEP:return False
+    if imdb in CRIME_COMEDY_EXCLUDE:return False
+    if genres and genres[0]=='Comedy' and not {'Thriller','Mystery'}.intersection(genres) and imdb not in CRIME_COMEDY_KEEP:return False
+    return True
+
+def apply_crime_boundary(snapshot,cache):
+    for app,rows in snapshot['catalogs'].items():
+        old=rows['Crime & Thriller']
+        rows['Crime & Thriller']=[i for i in old if crime_eligible(cache[str(i)])]
+        print(f'{app}: Crime & Thriller {len(old)} -> {len(rows["Crime & Thriller"])}',flush=True)
+
 def render(snapshot,cache,root):
+    apply_crime_boundary(snapshot,cache)
     ids=ids_for(snapshot)
     assert ids<=set(cache)
     seen={}; duplicates=set()
@@ -100,6 +119,12 @@ def self_test():
     c={str(i):{'name':'Fixture '+str(i),'type':'movie','imdb':'tt'+str(i),'releaseInfo':'2026'} for i in range(1,785)}
     for a in APPS:
         s['catalogs'][a]={n:list(c)[:{'Daily Shuffle':395,'Forgotten Favs':784,'Must Watch':448}.get(n,100)] for n in LAYOUT}
+    assert not crime_eligible({'genres':['Crime','Horror','Mystery'],'imdb':'tt0117571'})
+    assert not crime_eligible({'genres':['Horror','Thriller'],'imdb':'tt0387564'})
+    assert not crime_eligible({'genres':['Comedy','Crime'],'imdb':'tt0381707'})
+    assert crime_eligible({'genres':['Crime','Thriller','Horror'],'imdb':'tt0289765'})
+    assert crime_eligible({'genres':['Comedy','Crime'],'imdb':'tt8367814'})
+    assert crime_eligible({'genres':['Crime','Thriller'],'imdb':'tt0114369'})
     c['1']['imdb']=c['2']['imdb']
     with tempfile.TemporaryDirectory() as tmp:
         report=render(s,c,tmp)
