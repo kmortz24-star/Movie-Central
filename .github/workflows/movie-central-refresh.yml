@@ -1,7 +1,10 @@
-name: Movie Central - Live refresh test
+name: Movie Central - Daily refresh
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '0 10 * * *'
+    - cron: '0 11 * * *'
 
 permissions:
   contents: write
@@ -11,7 +14,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  eastern-clock:
+    runs-on: ubuntu-latest
+    outputs:
+      run_refresh: ${{ steps.clock.outputs.run_refresh }}
+    steps:
+      - name: Select 6 AM Eastern schedule
+        id: clock
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          offset=$(TZ=America/New_York date +%z)
+          if [ "$EVENT_NAME" = 'workflow_dispatch' ] || { [ "$offset" = '-0400' ] && [ "$SCHEDULE" = '0 10 * * *' ]; } || { [ "$offset" = '-0500' ] && [ "$SCHEDULE" = '0 11 * * *' ]; }; then
+            echo 'run_refresh=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'run_refresh=false' >> "$GITHUB_OUTPUT"
+          fi
   refresh:
+    needs: eastern-clock
+    if: needs.eastern-clock.outputs.run_refresh == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
