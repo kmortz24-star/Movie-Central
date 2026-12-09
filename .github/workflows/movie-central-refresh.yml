@@ -3,8 +3,8 @@ name: Movie Central - Daily refresh
 on:
   workflow_dispatch:
   schedule:
-    - cron: '0 9 * * *'
-    - cron: '0 10 * * *'
+    - cron: '17 9 * * *'
+    - cron: '17 10 * * *'
 
 permissions:
   contents: write
@@ -19,14 +19,14 @@ jobs:
     outputs:
       run_refresh: ${{ steps.clock.outputs.run_refresh }}
     steps:
-      - name: Select 5 AM Eastern schedule
+      - name: Select 5:17 AM Eastern schedule
         id: clock
         env:
           EVENT_NAME: ${{ github.event_name }}
           SCHEDULE: ${{ github.event.schedule }}
         run: |
           offset=$(TZ=America/New_York date +%z)
-          if [ "$EVENT_NAME" = 'workflow_dispatch' ] || { [ "$offset" = '-0400' ] && [ "$SCHEDULE" = '0 9 * * *' ]; } || { [ "$offset" = '-0500' ] && [ "$SCHEDULE" = '0 10 * * *' ]; }; then
+          if [ "$EVENT_NAME" = 'workflow_dispatch' ] || { [ "$offset" = '-0400' ] && [ "$SCHEDULE" = '17 9 * * *' ]; } || { [ "$offset" = '-0500' ] && [ "$SCHEDULE" = '17 10 * * *' ]; }; then
             echo 'run_refresh=true' >> "$GITHUB_OUTPUT"
           else
             echo 'run_refresh=false' >> "$GITHUB_OUTPUT"
