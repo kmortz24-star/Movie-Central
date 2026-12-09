@@ -17,6 +17,22 @@ replace("return {'history':history,'rows':scored,'snapshot':snapshot,'launch_dat
 replace('import genre_ingestion as ingestion','import genre_ingestion as ingestion\nfrom franchise_spacing import spread_reset, franchise\nengine.RULES["Adventure"]=[(25,70),(50,110),(100,160),(150,230),(200,275),(250,350),(350,500),(500,750)]\ndef allowed(genre,i,metadata):\n    return genre!="Adventure" or franchise(metadata.get(i,{}).get("title",""))!="potter"')
 replace("if set(history[i]['current'])&services] for n,ids","if set(history[i]['current'])&services and allowed(n,i,metadata)] for n,ids")
 replace('ids if rotation%6==0 else engine.permute(ids,g,name,rotation)[0]','spread_reset(ids,name,metadata) if rotation%6==0 else engine.permute(ids,g,name,rotation)[0]')
+# A removed movie must not abort a successful provider scan.
+replace('class Client:', '''class MovieNotFound(Exception):
+    pass
+
+def fetch_movie_or_skip(fetch,i):
+    try:
+        return fetch(i)
+    except MovieNotFound:
+        print(f'TMDB 404: movie {i}; skipping unavailable title',flush=True)
+        return i,[],None
+
+class Client:''')
+replace("if e.code in (401,403,404):raise RuntimeError(f'TMDB HTTP {e.code}') from None","if e.code==404 and path.startswith('movie/'):raise MovieNotFound(path) from None\n                if e.code in (401,403,404):raise RuntimeError(f'TMDB HTTP {e.code}') from None")
+replace('    def fetch(i):','    def fetch_raw(i):')
+replace("    ids=sorted(set(BASE['movies'])|set(prev['history'])|candidates,key=int)","    def fetch(i):return fetch_movie_or_skip(fetch_raw,i)\n    ids=sorted(set(BASE['movies'])|set(prev['history'])|candidates,key=int)")
+replace('        for i,services,row in pool.map(fetch,changes):observed[i]=services;rows.append(row)','        for i,services,row in pool.map(fetch,changes):\n            observed[i]=services\n            if row:rows.append(row)')
 p.write_text(s);shutil.copyfile(source/'genre_ingestion.py',root/'genre_ingestion.py');shutil.copyfile(source/'test_ingestion.py',root/'test_ingestion.py')
 t=root/'test_ingestion.py'
 test=t.read_text()
@@ -24,3 +40,21 @@ old="assert z['snapshot']['catalogs'][app][g]==[x for x in ids if set(z['history
 new="assert z['snapshot']['catalogs'][app][g]==r.spread_reset([x for x in ids if set(z['history'][x]['current'])&services],g,r.engine.DATA['metadata'])"
 if test.count(old)!=1:raise ValueError('Unexpected week-six test revision')
 t.write_text(test.replace(old,new).replace("if set(w['history'][x]['current'])&services}","if set(w['history'][x]['current'])&services and r.allowed(g,x,r.engine.DATA['metadata'])}").replace("if set(z['history'][x]['current'])&services],g","if set(z['history'][x]['current'])&services and r.allowed(g,x,r.engine.DATA['metadata'])],g"))
+
+# Verify movie 404s are isolated, while unrelated failures still propagate.
+with t.open('a') as f:
+    f.write("""
+def missing_movie(i):
+    raise r.MovieNotFound(i)
+assert r.fetch_movie_or_skip(missing_movie,'123')==('123',[],None)
+assert r.fetch_movie_or_skip(lambda i:(i,['Netflix'],{'id':i}),'124')==('124',['Netflix'],{'id':'124'})
+def auth_failure(i):
+    raise RuntimeError('TMDB HTTP 401')
+try:
+    r.fetch_movie_or_skip(auth_failure,'125')
+except RuntimeError as exc:
+    assert str(exc)=='TMDB HTTP 401'
+else:
+    raise AssertionError('Authentication failure must propagate')
+print('PASS: movie 404 isolated; normal result and authentication errors preserved')
+""")
