@@ -1,0 +1,60 @@
+name: Movie Central - Publish Nuvio catalogs
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Movie Central - Daily refresh"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: movie-central-pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out latest validated catalog
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test manifest and pagination generator
+        run: python publish_catalogs.py --self-test
+      - name: Restore movie metadata cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .metadata-cache
+          key: movie-central-metadata-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: movie-central-metadata-v1-
+      - name: Generate both Nuvio addons
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+        run: python publish_catalogs.py
+      - name: Cache metadata for the next refresh
+        uses: actions/cache/save@v4
+        with:
+          path: .metadata-cache
+          key: movie-central-metadata-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+      - name: Upload catalog pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - name: Publish catalogs to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
