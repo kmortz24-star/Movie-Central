@@ -115,7 +115,7 @@ def render(snapshot,cache,root):
     report={'date':snapshot['source_date'],'rotation':snapshot['rotation'],'unique':len(ids),'tmdb_id_fallback':sum(m['id'].startswith('tmdb:') for m in metas.values()),'missing_posters':sum(not m.get('poster') for m in metas.values()),'apps':{}}
     for app,(folder,aid,name) in APPS.items():
         base=root/folder
-        manifest={'id':aid,'version':'1.0.0','name':name,'description':'Curated movie catalogs. Metadata from TMDB; not endorsed or certified by TMDB. Catalog only; no streams.','resources':['catalog'],'types':['movie'],'catalogs':[{'id':slug(n),'type':'movie','name':n,'pageSize':SIZE,'extra':[{'name':'skip','isRequired':False}]} for n in LAYOUT],'behaviorHints':{'configurable':False,'configurationRequired':False}}
+        manifest={'id':aid,'version':'1.0.0','name':name,'description':'Curated movie catalogs. Metadata from TMDB; not endorsed or certified by TMDB. Catalog only; no streams.','resources':['catalog'],'types':['movie'],'catalogs':[{'id':slug(n),'type':'movie','name':'Heroes & Fantasy' if n=='Comics Plus' else n,'pageSize':SIZE,'extra':[{'name':'skip','isRequired':False}]} for n in LAYOUT],'behaviorHints':{'configurable':False,'configurationRequired':False}}
         if app=='major':manifest['logo']=BANNER
         write(base/'manifest.json',manifest)
         report['apps'][app]={}
@@ -157,6 +157,9 @@ def self_test():
     with tempfile.TemporaryDirectory() as tmp:
         report=render(s,c,tmp)
         assert report['tmdb_id_fallback']==2 and len(read(pathlib.Path(tmp)/'central/manifest.json')['catalogs'])==17
+        for folder in ('central','beyond'):
+            cats=read(pathlib.Path(tmp)/folder/'manifest.json')['catalogs']
+            assert [c['name'] for c in cats if c['id']=='comics-plus']==['Heroes & Fantasy']
         assert len(read(pathlib.Path(tmp)/'central/catalog/movie/comedy/skip=50.json')['metas'])==50
         assert read(pathlib.Path(tmp)/'central/catalog/movie/comedy/skip=100.json')['metas']==[]
     print('PASS: two manifests, exact order, 50-title pagination, empty terminal page, unique IDs')
