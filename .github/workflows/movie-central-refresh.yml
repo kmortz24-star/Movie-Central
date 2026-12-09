@@ -47,6 +47,25 @@ jobs:
         run: |
           mkdir -p engine
           unzip -q Movie-Central-Assembly-Stage3A.zip -d engine
+      - name: Align catalog day boundary to 5 AM Eastern
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          p = Path('engine/refresh.py')
+          s = p.read_text()
+          assert s.count('local.hour<6') == 1
+          p.write_text(s.replace('local.hour<6', 'local.hour<5'))
+          p = Path('engine/test_refresh.py')
+          s = p.read_text()
+          for before, after in [('T05:59:00-05:00','T04:59:00-05:00'),('T06:00:00-05:00','T05:00:00-05:00'),('T11:00:00+00:00','T10:00:00+00:00'),('T10:00:00+00:00','T09:00:00+00:00'),('T09:59:00+00:00','T08:59:00+00:00')]:
+              # Replace UTC winter/summer assertions individually below instead of chaining.
+              if before.endswith('-05:00'):
+                  s = s.replace(before, after)
+          s = s.replace('2026-12-09T11:00:00+00:00','2026-12-09T10:00:00+00:00')
+          s = s.replace('2027-03-17T10:00:00+00:00','2027-03-17T09:00:00+00:00')
+          s = s.replace('2027-03-17T09:59:00+00:00','2027-03-17T08:59:00+00:00')
+          p.write_text(s)
+          PY
       - name: Validate engine and seed files
         run: python engine/test_refresh.py
       - name: Refresh from TMDB
