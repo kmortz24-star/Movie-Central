@@ -1,0 +1,65 @@
+name: Movie Central - Live refresh test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: movie-central-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate engine and seed files
+        run: python test_refresh.py
+      - name: Refresh from TMDB
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+        run: |
+          if [ -f Refresh-State.json ]; then
+            python refresh.py --live
+          else
+            LAUNCH_DATE=$(TZ=America/New_York date +%F)
+            python refresh.py --live --launch-date "$LAUNCH_DATE"
+          fi
+      - name: Validate and extract catalog snapshot
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          state = json.loads(Path('Refresh-State.json').read_text())
+          snapshot = state['snapshot']
+          for app in ('major', 'minor'):
+              rows = snapshot['catalogs'][app]
+              assert list(rows) == snapshot['layout']
+              assert len(rows) == 17
+              assert all(len(ids) == len(set(ids)) for ids in rows.values())
+              assert len(rows['New & Trending']) <= 250
+              assert len(rows['Daily Shuffle']) <= 395
+              assert len(rows['Forgotten Favs']) == 784
+              assert len(rows['Must Watch']) == 448
+          Path('Catalog-Live.json').write_text(json.dumps(snapshot, separators=(',', ':'), ensure_ascii=False), encoding='utf-8')
+          print('Both 17-row catalog snapshots validated')
+          PY
+      - name: Save successful refresh
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- Refresh-State.json Catalog-Live.json
+          if git diff --cached --quiet; then
+            echo "No changes"
+          else
+            git commit -m "Save validated Movie Central refresh"
+            git push
+          fi
