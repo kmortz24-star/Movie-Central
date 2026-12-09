@@ -12,4 +12,14 @@ replace('    engine.DATA={**INPUT,',"    weekly=rotation!=old['rotation']\n    a
 replace("for n,ids in BASE['genres'].items()",'for n,ids in genre_baseline.items()')
 replace('existing baseline only.','weekly recent-feature ingestion; original baseline protected.')
 replace("return {'history':history,'rows':scored,'snapshot':snapshot,'launch_date':launch.isoformat()}","return {'history':history,'rows':scored,'snapshot':snapshot,'launch_date':launch.isoformat(),'additions':additions,'genre_baseline':genre_baseline,'ingestion_audit':ingestion_audit}")
+# Always shuffle weekly; the saved CSV baseline remains intact.
+replace('ids if rotation%6==0 else engine.permute(ids,g,name,rotation)[0]','engine.permute(ids,g,name,rotation)[0]')
 p.write_text(s);shutil.copyfile(source/'genre_ingestion.py',root/'genre_ingestion.py');shutil.copyfile(source/'test_ingestion.py',root/'test_ingestion.py')
+# Update the post-install regression check to enforce the new week-six behavior.
+t=root/'test_ingestion.py'
+test=t.read_text()
+old="assert z['snapshot']['catalogs'][app][g]==[x for x in ids if set(z['history'][x]['current'])&services]"
+new="assert z['snapshot']['catalogs'][app][g]==r.engine.permute([x for x in ids if set(z['history'][x]['current'])&services],app,g,6)[0]"
+if test.count(old)!=1:raise ValueError('Unexpected week-six test revision')
+t.write_text(test.replace(old,new).replace('sixth-week reset','sixth-week shuffle'))
+
