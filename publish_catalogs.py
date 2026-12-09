@@ -59,9 +59,12 @@ def compact(m):
 CRIME_HORROR_KEEP=set("""tt0289765 tt0091474 tt0102926 tt0367959 tt1758810 tt14138650 tt26753003 tt8633478 tt10059518 tt0107034 tt0802948 tt9419834 tt0097162 tt1772264 tt0161081 tt0080661 tt0084732 tt3203528 tt22375054 tt0160184 tt9794630 tt0947798 tt1675192 tt1437358""".split())
 CRIME_COMEDY_KEEP=set("""tt8367814 tt0070735 tt3532216 tt3799694 tt5439796 tt1931533 tt1980209 tt1704573 tt0072288 tt1045772 tt0095031 tt0125022 tt2172985 tt1320239 tt0196216 tt1663207 tt0404978 tt0086960 tt20215968 tt0095159 tt0110955 tt2078599 tt0097481 tt19356262 tt19841734""".split())
 CRIME_COMEDY_EXCLUDE=set("""tt0381707 tt3228774 tt1723121 tt2294449 tt1232829 tt1469304 tt1386588 tt0080455 tt0095705 tt0102510 tt0110622 tt3402138 tt0098627 tt0430304 tt2561572 tt2024432 tt0118655 tt0212346 tt1499658 tt0490086 tt4481514 tt0116126 tt0071771""".split())
+# Reviewed creature, disaster and survival-adventure crossovers from the launch catalogs.
+CRIME_ADVENTURE_EXCLUDE=set("""tt8041270 tt4881806 tt0163025 tt0369610 tt0107290 tt0119567 tt1424381 tt0093773 tt0100403 tt3829266 tt0090605 tt0314111 tt1060277 tt0407304 tt1440129 tt0319262 tt7737786 tt14850054 tt0120461 tt0118928 tt0298814 tt0116040 tt5758778 tt1454468 tt1951265 tt1392170 tt4500922 tt1790864 tt1318514 tt2103281 tt23558280 tt11866324 tt1564585 tt1470827 tt0116409 tt6306064 tt3758172 tt1601913 tt2351310 tt5246700""".split())
 def crime_eligible(m):
     genres=m.get('genres',[])
     imdb=m.get('imdb','')
+    if imdb in CRIME_ADVENTURE_EXCLUDE or re.match(r'^Jurassic (?:Park|World)\b',m.get('name',''),re.I):return False
     if 'Horror' in genres and imdb not in CRIME_HORROR_KEEP:return False
     if imdb in CRIME_COMEDY_EXCLUDE:return False
     if genres and genres[0]=='Comedy' and not {'Thriller','Mystery'}.intersection(genres) and imdb not in CRIME_COMEDY_KEEP:return False
@@ -119,6 +122,11 @@ def self_test():
     c={str(i):{'name':'Fixture '+str(i),'type':'movie','imdb':'tt'+str(i),'releaseInfo':'2026'} for i in range(1,785)}
     for a in APPS:
         s['catalogs'][a]={n:list(c)[:{'Daily Shuffle':395,'Forgotten Favs':784,'Must Watch':448}.get(n,100)] for n in LAYOUT}
+    assert not crime_eligible({'name':'Jurassic World Dominion','genres':['Adventure','Science Fiction','Thriller'],'imdb':'tt8041270'})
+    assert not crime_eligible({'name':'Jurassic World: Future Installment','genres':['Adventure','Thriller']})
+    assert not crime_eligible({'name':'The Day After Tomorrow','genres':['Science Fiction','Thriller'],'imdb':'tt0319262'})
+    assert crime_eligible({'name':'Source Code','genres':['Thriller','Science Fiction','Mystery'],'imdb':'tt0945513'})
+    assert crime_eligible({'name':'Casino Royale','genres':['Adventure','Action','Thriller'],'imdb':'tt0381061'})
     assert not crime_eligible({'genres':['Crime','Horror','Mystery'],'imdb':'tt0117571'})
     assert not crime_eligible({'genres':['Horror','Thriller'],'imdb':'tt0387564'})
     assert not crime_eligible({'genres':['Comedy','Crime'],'imdb':'tt0381707'})
