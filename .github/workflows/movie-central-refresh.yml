@@ -68,6 +68,10 @@ jobs:
           PY
       - name: Validate engine and seed files
         run: python engine/test_refresh.py
+      - name: Install and validate weekly new-release rankings
+        run: |
+          python stage3b/prepare_engine.py engine
+          python engine/test_ingestion.py
       - name: Refresh from TMDB
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
