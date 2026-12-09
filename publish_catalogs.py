@@ -76,8 +76,25 @@ def apply_crime_boundary(snapshot,cache):
         rows['Crime & Thriller']=[i for i in old if crime_eligible(cache[str(i)])]
         print(f'{app}: Crime & Thriller {len(old)} -> {len(rows["Crime & Thriller"])}',flush=True)
 
+# Light Sci-Fi cleanup: explicit crossovers only, no blanket horror/comedy ban.
+SCIFI_EXCLUDE=set("""tt10345590 tt27552099 tt10954984 tt16366836 tt7097896 tt5108870 tt0144814 tt0218553 tt2117905 tt11242218 tt0848557 tt26657236""".split())
+SCIFI_DEMOTE=set("""tt0387808 tt0066921 tt0096928 tt1086064 tt0101452""".split())
+def apply_scifi_boundary(snapshot,cache):
+    for app,rows in snapshot['catalogs'].items():
+        old=rows['Sci-Fi']
+        kept=[i for i in old if cache[str(i)].get('imdb','') not in SCIFI_EXCLUDE]
+        # Move only the reviewed comedy/drama crossovers; keep others in relative order.
+        delayed=[(p,i) for p,i in enumerate(kept) if cache[str(i)].get('imdb','') in SCIFI_DEMOTE]
+        result=[i for i in kept if cache[str(i)].get('imdb','') not in SCIFI_DEMOTE]
+        for p,i in delayed:
+            result.insert(min(len(result),p+100),i)
+        assert len(result)==len(set(result)) and set(result)==set(kept)
+        rows['Sci-Fi']=result
+        print(f'{app}: Sci-Fi {len(old)} -> {len(result)}; {len(delayed)} crossover demotions',flush=True)
+
 def render(snapshot,cache,root):
     apply_crime_boundary(snapshot,cache)
+    apply_scifi_boundary(snapshot,cache)
     ids=ids_for(snapshot)
     assert ids<=set(cache)
     seen={}; duplicates=set()
@@ -133,6 +150,9 @@ def self_test():
     assert crime_eligible({'genres':['Crime','Thriller','Horror'],'imdb':'tt0289765'})
     assert crime_eligible({'genres':['Comedy','Crime'],'imdb':'tt8367814'})
     assert crime_eligible({'genres':['Crime','Thriller'],'imdb':'tt0114369'})
+    sci={'catalogs':{'major':{'Sci-Fi':['1','2','3','4']}}}
+    apply_scifi_boundary(sci,{'1':{'imdb':'tt0387808'},'2':{'imdb':'tt10954984'},'3':{'imdb':'tt0078748'},'4':{'imdb':'tt1677720'}})
+    assert sci['catalogs']['major']['Sci-Fi']==['3','4','1']
     c['1']['imdb']=c['2']['imdb']
     with tempfile.TemporaryDirectory() as tmp:
         report=render(s,c,tmp)
