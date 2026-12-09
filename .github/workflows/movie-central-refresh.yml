@@ -21,17 +21,21 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Unpack validated refresh engine
+        run: |
+          mkdir -p engine
+          unzip -q Movie-Central-Assembly-Stage3A.zip -d engine
       - name: Validate engine and seed files
-        run: python test_refresh.py
+        run: python engine/test_refresh.py
       - name: Refresh from TMDB
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: |
           if [ -f Refresh-State.json ]; then
-            python refresh.py --live
+            python engine/refresh.py --live --state "$GITHUB_WORKSPACE/Refresh-State.json"
           else
             LAUNCH_DATE=$(TZ=America/New_York date +%F)
-            python refresh.py --live --launch-date "$LAUNCH_DATE"
+            python engine/refresh.py --live --state "$GITHUB_WORKSPACE/Refresh-State.json" --launch-date "$LAUNCH_DATE"
           fi
       - name: Validate and extract catalog snapshot
         run: |
