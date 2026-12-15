@@ -58,3 +58,45 @@ else:
     raise AssertionError('Authentication failure must propagate')
 print('PASS: movie 404 isolated; normal result and authentication errors preserved')
 """)
+
+# Optional approved Beyond restoration: only activate when the reviewed allowlist is present.
+# Keep source ranking order, existing provider membership, and all shuffle policies.
+restore_file=source.parent/'Beyond-Restoration.json'
+if restore_file.exists():
+    import json
+    cfg=json.loads(restore_file.read_text())
+    base=json.loads((root/'baseline.json').read_text())
+    restored=cfg['genres']
+    assert cfg['version']==1 and set(restored)==set(base['genres'])
+    assert sum(map(len,restored.values()))==cfg['approved_genre_placements']==2057
+    assert len(set().union(*map(set,restored.values())))==cfg['approved_unique_movies']==1236
+    for g,ids in restored.items():
+        assert len(ids)==len(set(ids)) and set(ids)<=set(base['genres'][g])
+        assert ids==[i for i in base['genres'][g] if i in set(ids)]
+    (root/'Beyond-Restoration.json').write_text(json.dumps(cfg,separators=(',',':')))
+    s=p.read_text()
+    replace("ET=ZoneInfo('America/New_York')", """RESTORED={g:set(ids) for g,ids in read('Beyond-Restoration.json')['genres'].items()}
+def genre_member(app,genre,i,history,services,metadata):
+    return allowed(genre,i,metadata) and (bool(set(history[i]['current'])&services) or (app=='minor' and i in RESTORED.get(genre,set())))
+ET=ZoneInfo('America/New_York')""")
+    replace("if set(history[i]['current'])&services and allowed(n,i,metadata)] for n,ids",
+            "if genre_member(g,n,i,history,services,metadata)] for n,ids")
+    p.write_text(s)
+    test=t.read_text()
+    for state in ('w','z'):
+        old=f"set({state}['history'][x]['current'])&services and r.allowed(g,x,r.engine.DATA['metadata'])"
+        new=f"r.genre_member(app,g,x,{state}['history'],services,r.engine.DATA['metadata'])"
+        assert test.count(old)==1, ('Unexpected restoration test revision',state)
+        test=test.replace(old,new)
+    t.write_text(test)
+    with t.open('a') as f:
+        f.write("""
+for g,ids in r.RESTORED.items():
+    assert ids <= set(w['snapshot']['catalogs']['minor'][g])
+    assert ids <= set(x['snapshot']['catalogs']['minor'][g])
+    assert ids <= set(z['snapshot']['catalogs']['minor'][g])
+    assert ids <= set(z['genre_baseline'][g])
+    for movie in ids:
+        assert (movie in z['snapshot']['catalogs']['major'][g]) == (bool(set(z['history'][movie]['current']) & r.GROUPS['major']) and r.allowed(g,movie,r.engine.DATA['metadata']))
+print('PASS: 1236 approved Beyond titles survive weekly rotation and six-week reset; major provider membership preserved')
+""")
