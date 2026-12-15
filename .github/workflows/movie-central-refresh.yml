@@ -3,8 +3,8 @@ name: Movie Central - Daily refresh
 on:
   workflow_dispatch:
   schedule:
-    - cron: '17 9 * * *'
-    - cron: '17 10 * * *'
+    - cron: '17 7 * * *'
+    - cron: '17 8 * * *'
 
 permissions:
   contents: write
@@ -19,14 +19,14 @@ jobs:
     outputs:
       run_refresh: ${{ steps.clock.outputs.run_refresh }}
     steps:
-      - name: Select 5:17 AM Eastern schedule
+      - name: Select 3:17 AM Eastern schedule
         id: clock
         env:
           EVENT_NAME: ${{ github.event_name }}
           SCHEDULE: ${{ github.event.schedule }}
         run: |
           offset=$(TZ=America/New_York date +%z)
-          if [ "$EVENT_NAME" = 'workflow_dispatch' ] || { [ "$offset" = '-0400' ] && [ "$SCHEDULE" = '17 9 * * *' ]; } || { [ "$offset" = '-0500' ] && [ "$SCHEDULE" = '17 10 * * *' ]; }; then
+          if [ "$EVENT_NAME" = 'workflow_dispatch' ] || { [ "$offset" = '-0400' ] && [ "$SCHEDULE" = '17 7 * * *' ]; } || { [ "$offset" = '-0500' ] && [ "$SCHEDULE" = '17 8 * * *' ]; }; then
             echo 'run_refresh=true' >> "$GITHUB_OUTPUT"
           else
             echo 'run_refresh=false' >> "$GITHUB_OUTPUT"
@@ -47,23 +47,20 @@ jobs:
         run: |
           mkdir -p engine
           unzip -q Movie-Central-Assembly-Stage3A.zip -d engine
-      - name: Align catalog day boundary to 5 AM Eastern
+      - name: Align catalog day boundary to 3 AM Eastern
         run: |
           python - <<'PY'
           from pathlib import Path
           p = Path('engine/refresh.py')
           s = p.read_text()
           assert s.count('local.hour<6') == 1
-          p.write_text(s.replace('local.hour<6', 'local.hour<5'))
+          p.write_text(s.replace('local.hour<6', 'local.hour<3'))
           p = Path('engine/test_refresh.py')
           s = p.read_text()
-          for before, after in [('T05:59:00-05:00','T04:59:00-05:00'),('T06:00:00-05:00','T05:00:00-05:00'),('T11:00:00+00:00','T10:00:00+00:00'),('T10:00:00+00:00','T09:00:00+00:00'),('T09:59:00+00:00','T08:59:00+00:00')]:
-              # Replace UTC winter/summer assertions individually below instead of chaining.
-              if before.endswith('-05:00'):
-                  s = s.replace(before, after)
-          s = s.replace('2026-12-09T11:00:00+00:00','2026-12-09T10:00:00+00:00')
-          s = s.replace('2027-03-17T10:00:00+00:00','2027-03-17T09:00:00+00:00')
-          s = s.replace('2027-03-17T09:59:00+00:00','2027-03-17T08:59:00+00:00')
+          s = s.replace('T05:59:00-05:00','T02:59:00-05:00').replace('T06:00:00-05:00','T03:00:00-05:00')
+          s = s.replace('2026-12-09T11:00:00+00:00','2026-12-09T08:00:00+00:00')
+          s = s.replace('2027-03-17T10:00:00+00:00','2027-03-17T07:00:00+00:00')
+          s = s.replace('2027-03-17T09:59:00+00:00','2027-03-17T06:59:00+00:00')
           p.write_text(s)
           PY
       - name: Validate engine and seed files
