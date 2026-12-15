@@ -92,10 +92,22 @@ def apply_scifi_boundary(snapshot,cache):
         rows['Sci-Fi']=result
         print(f'{app}: Sci-Fi {len(old)} -> {len(result)}; {len(delayed)} crossover demotions',flush=True)
 
+# Must Watch is a curated recommendation row, not the objective Top Rated list.
+# Exclude reviewed traditional Disney/Pixar animated features from both apps.
+MUST_WATCH_DISNEY_EXCLUDE=set("12 10674 862 812 585 10193 269149 14160 150540 10681 9806 177572 10020 8587 354912 2062".split())
+def apply_must_watch_boundary(snapshot):
+    for app,rows in snapshot['catalogs'].items():
+        old=rows['Must Watch']
+        rows['Must Watch']=[i for i in old if str(i) not in MUST_WATCH_DISNEY_EXCLUDE]
+        assert not MUST_WATCH_DISNEY_EXCLUDE.intersection(map(str,rows['Must Watch']))
+        print(f'{app}: Must Watch {len(old)} -> {len(rows["Must Watch"])}',flush=True)
+
 def render(snapshot,cache,root):
     apply_crime_boundary(snapshot,cache)
     apply_scifi_boundary(snapshot,cache)
-    ids=ids_for(snapshot)
+    ids_for(snapshot)  # Validate original engine snapshot before display-only exclusions.
+    apply_must_watch_boundary(snapshot)
+    ids={str(i) for rows in snapshot['catalogs'].values() for items in rows.values() for i in items}
     assert ids<=set(cache)
     seen={}; duplicates=set()
     for i in sorted(ids,key=int):
@@ -153,10 +165,17 @@ def self_test():
     sci={'catalogs':{'major':{'Sci-Fi':['1','2','3','4']}}}
     apply_scifi_boundary(sci,{'1':{'imdb':'tt0387808'},'2':{'imdb':'tt10954984'},'3':{'imdb':'tt0078748'},'4':{'imdb':'tt1677720'}})
     assert sci['catalogs']['major']['Sci-Fi']==['3','4','1']
+    fixture={'catalogs':{a:{'Must Watch':['10020','324857','8587','10681','569094'],'Family & Kids':['10020','8587','10681']} for a in APPS}}
+    apply_must_watch_boundary(fixture)
+    for rows in fixture['catalogs'].values():
+        assert rows['Must Watch']==['324857','569094']
+        assert rows['Family & Kids']==['10020','8587','10681']
     c['1']['imdb']=c['2']['imdb']
     with tempfile.TemporaryDirectory() as tmp:
         report=render(s,c,tmp)
         assert report['tmdb_id_fallback']==2 and len(read(pathlib.Path(tmp)/'central/manifest.json')['catalogs'])==17
+        for a in APPS:
+            assert report['apps'][a]['Must Watch']==448-sum(str(i) in MUST_WATCH_DISNEY_EXCLUDE for i in range(1,449))
         for folder in ('central','beyond'):
             cats=read(pathlib.Path(tmp)/folder/'manifest.json')['catalogs']
             assert [c['name'] for c in cats if c['id']=='comics-plus']==['Heroes & Fantasy']
